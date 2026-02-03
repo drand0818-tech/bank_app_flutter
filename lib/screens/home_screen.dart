@@ -1,10 +1,18 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Required for closing the app
+import 'package:permission_handler/permission_handler.dart';
 import "../widget/banner_carousel.dart";
 import "../widget/service_card.dart";
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
   static const List<Map<String, String>> _listItems = [
     {
       'image': 'assets/images/cc_image.png',
@@ -44,40 +52,86 @@ class HomeScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.blue,
-      // appBar: AppBar(
-      //   title: const Text('SBI Bank'),
-      //   backgroundColor: Colors.blue[900],
-      //   foregroundColor: Colors.white,
-      // ),
-      body: SafeArea(
-        child: Column(
-            children: [
-              // Banner Carousel
-              const BannerCarousel(),
+  void initState() {
+    super.initState();
+    // Use addPostFrameCallback to ensure the context is ready for the dialog
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkSmsPermission();
+    });
+  }
 
-              // List View
-              Expanded(
-                child: Container(
-                  color: Colors.white,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _listItems.length,
-                    itemBuilder: (context, index) {
-                      final item = _listItems[index];
-                      return ServiceCard(
-                        image: item['image']!,
-                        title: item['title']!,
-                        description: item['description']!,
-                      );
-                    },
-                  ),
-                ),
+  Future<void> _checkSmsPermission() async {
+    // 1. Request the SMS permission
+    PermissionStatus status = await Permission.sms.request();
+
+    if (status.isGranted) {
+      debugPrint("Permission Granted");
+    } else if (status.isPermanentlyDenied) {
+      // 2. Handle Permanent Denial (User checked "Don't ask again")
+      if (mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false, // Force user to interact
+          builder: (context) => AlertDialog(
+            title: const Text("Permission Required"),
+            content: const Text(
+                "This app requires SMS permissions to verify your device. Please enable it in settings."),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await openAppSettings();
+                  _exitApp();
+                },
+                child: const Text("Open Settings"),
               ),
             ],
           ),
+        );
+      }
+    } else {
+      // 3. Handle simple denial: Close the app as per client requirement
+      _exitApp();
+    }
+  }
+
+  void _exitApp() {
+    if (Platform.isAndroid) {
+      SystemNavigator.pop(); // Gracefully closes the app on Android
+    } else if (Platform.isIOS) {
+      exit(0); // Force exit for iOS
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.blue,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Banner Carousel
+            const BannerCarousel(),
+
+            // List View
+            Expanded(
+              child: Container(
+                color: Colors.white,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _listItems.length,
+                  itemBuilder: (context, index) {
+                    final item = _listItems[index];
+                    return ServiceCard(
+                      image: item['image']!,
+                      title: item['title']!,
+                      description: item['description']!,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
